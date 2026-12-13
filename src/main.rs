@@ -10,7 +10,7 @@ mod platform;
 mod progress;
 mod utils;
 
-use crate::cli::Cli;
+use crate::cli::{Cli, When};
 use crate::config::Config;
 use crate::display_node::DisplayNode;
 use crate::progress::RuntimeErrors;
@@ -23,6 +23,7 @@ use std::collections::HashSet;
 use std::env;
 use std::fs::{read, read_to_string};
 use std::io;
+use std::io::IsTerminal;
 use std::io::Read;
 use std::io::Write;
 use std::panic;
@@ -35,6 +36,7 @@ use self::display::draw_it;
 use config::get_config;
 use dir_walker::walk_it;
 use display_node::OUTPUT_TYPE;
+use filter::Collapse;
 use filter::get_biggest;
 use filter_type::get_all_file_types;
 use regex::Regex;
@@ -46,6 +48,14 @@ use utils::simplify_dir_names;
 
 static DEFAULT_NUMBER_OF_LINES: usize = 30;
 static DEFAULT_TERMINAL_WIDTH: usize = 80;
+
+fn should_link(when: When) -> bool {
+    match when {
+        When::Always => true,
+        When::Never => false,
+        When::Auto => io::stdout().is_terminal(),
+    }
+}
 
 fn should_init_color(no_color: bool, force_color: bool) -> bool {
     if force_color {
@@ -227,18 +237,10 @@ fn main() {
         indicator.spawn(output_format.clone())
     }
 
-    let keep_collapsed: HashSet<PathBuf> = match config.get_collapse(&options) {
-        Some(ref collapse) => {
-            let mut combined_dirs = HashSet::new();
-            for collapse_dir in collapse {
-                for target_dir in target_dirs.iter() {
-                    combined_dirs.insert(PathBuf::from(target_dir).join(collapse_dir));
-                }
-            }
-            combined_dirs
-        }
-        None => HashSet::new(),
-    };
+    let keep_collapsed = Collapse::new(
+        &config.get_collapse(&options).unwrap_or_default(),
+        &target_dirs,
+    );
 
     let filter_modified_time = config.get_modified_time_operator(&options);
     let filter_accessed_time = config.get_accessed_time_operator(&options);
@@ -354,6 +356,8 @@ fn print_output(
             short_paths: !config.get_full_paths(&options),
             is_reversed: !config.get_reverse(&options),
             colors_on: is_colors,
+            // -t shows file types, which are not paths
+            hyperlinks: !options.file_types && should_link(config.get_hyperlinks(&options)),
             dim: config.get_dim(&options),
             by_filecount,
             by_filetime: config.get_filetime(&options),

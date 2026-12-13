@@ -15,6 +15,9 @@ display-apparent-size=true
 # No colors will be printed
 no-colors=true
 
+# Make names clickable links: auto (only on a terminal, the default), always or never
+hyperlinks="auto"
+
 # No percent bars or percentages will be displayed
 no-bars=true
 
@@ -32,5 +35,6 @@ output-format="si"
 
 number-of-lines=5   
 
-# To keep the .git directory collapsed
-collapse=[".git"]
+# To keep every .git, target and node_modules directory collapsed
+# (a path like "foo/bar" keeps only that one)
+collapse=[".git", "target", "node_modules"]
